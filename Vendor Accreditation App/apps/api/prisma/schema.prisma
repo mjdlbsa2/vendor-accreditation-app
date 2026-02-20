@@ -1,0 +1,268 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  password  String
+  name      String
+  role      Role       @default(VIEWER)
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  assessments Assessment[]
+  auditLogs   AuditLog[]
+
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  ACCREDITOR
+  VIEWER
+}
+
+model Vendor {
+  id                  String     @id @default(cuid())
+  vendorCode          String     @unique
+  vendorName          String
+  description         String?
+  businessType        String     // e.g., "Logistics Provider", "Manufacturing", etc.
+  status              VendorStatus @default(PENDING)
+  
+  // Contact Information
+  contactPersonName   String?
+  contactEmail        String?
+  contactPhone        String?
+  
+  // Business Information
+  businessAddress     String?
+  city                String?
+  province            String?
+  postalCode          String?
+  country             String?
+  website             String?
+  businessRegistration String?
+  taxId               String?
+  
+  // Financial
+  yearsInBusiness     Int?
+  annualRevenue       Decimal?    @db.Decimal(15, 2)
+  
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  certifications      Certification[]
+  assessments         Assessment[]
+  documents           Document[]
+  auditLogs           AuditLog[]
+
+  @@map("vendors")
+}
+
+enum VendorStatus {
+  PENDING
+  UNDER_EVALUATION
+  ACCREDITED
+  CONDITIONALLY_ACCREDITED
+  SUSPENDED
+  DENIED
+  EXPIRED
+}
+
+model Certification {
+  id                  String     @id @default(cuid())
+  vendorId            String
+  vendor              Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  
+  certificationName   String     // e.g., "ISO 9001", "ISO 45001"
+  certificationType   String     // e.g., "Quality", "Safety", "Environmental"
+  issuingBody         String     // e.g., "DNV GL", "SGS"
+  certificationNumber String?
+  issueDate           DateTime
+  expiryDate          DateTime
+  status              CertificationStatus @default(VALID)
+  
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  documents           Document[]
+  auditLogs           AuditLog[]
+
+  @@map("certifications")
+}
+
+enum CertificationStatus {
+  VALID
+  EXPIRING_SOON
+  EXPIRED
+  SUSPENDED
+  REVOKED
+}
+
+model Assessment {
+  id                  String     @id @default(cuid())
+  vendorId            String
+  vendor              Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  
+  createdBy           String
+  createdByUser       User       @relation(fields: [createdBy], references: [id])
+  
+  assessmentType      AssessmentType @default(INITIAL)
+  assessmentDate      DateTime    @default(now())
+  status              AssessmentStatus @default(DRAFT)
+  
+  // Scoring
+  totalScore          Decimal?    @db.Decimal(5, 2)
+  accreditationDecision AccreditationDecision?
+  remarks             String?
+  
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  scores              AssessmentScore[]
+  documents           Document[]
+  auditLogs           AuditLog[]
+
+  @@map("assessments")
+}
+
+enum AssessmentType {
+  INITIAL
+  RENEWAL
+  AUDIT
+  COMPLAINT_INVESTIGATION
+}
+
+enum AssessmentStatus {
+  DRAFT
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum AccreditationDecision {
+  ACCREDITED
+  CONDITIONALLY_ACCREDITED
+  DENIED
+  PENDING_REVIEW
+}
+
+model AccreditationCriteria {
+  id                  String     @id @default(cuid())
+  criteriaName        String     @unique
+  description         String
+  category            String     // e.g., "Operational", "Compliance", "Financial", "Quality", "References"
+  weight              Decimal    @db.Decimal(5, 2) // Percentage weight in overall score (0-100)
+  maxScore            Decimal    @db.Decimal(5, 2) // Maximum score for this criterion (e.g., 100)
+  minPassingScore     Decimal    @db.Decimal(5, 2) // Minimum score to pass
+  active              Boolean    @default(true)
+  
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  assessmentScores    AssessmentScore[]
+
+  @@map("accreditation_criteria")
+}
+
+model AssessmentScore {
+  id                  String     @id @default(cuid())
+  assessmentId        String
+  assessment          Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  
+  criteriaId          String
+  criteria            AccreditationCriteria @relation(fields: [criteriaId], references: [id])
+  
+  score               Decimal    @db.Decimal(5, 2)
+  maxScore            Decimal    @db.Decimal(5, 2)
+  remarks             String?
+  evidenceDocuments   String?    // Comma-separated document IDs
+  
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  @@unique([assessmentId, criteriaId])
+  @@map("assessment_scores")
+}
+
+model Document {
+  id                  String     @id @default(cuid())
+  fileName            String
+  fileUrl             String
+  fileSize            Int        // Size in bytes
+  fileType            String     // MIME type
+  documentType        DocumentType
+  
+  vendorId            String?
+  vendor              Vendor?    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  
+  certificationId     String?
+  certification       Certification? @relation(fields: [certificationId], references: [id], onDelete: SetNull)
+  
+  assessmentId        String?
+  assessment          Assessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  
+  expiryDate          DateTime?  // For documents that have expiration dates
+  uploadedAt          DateTime    @default(now())
+  uploadedBy          String?
+  
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  @@map("documents")
+}
+
+enum DocumentType {
+  CERTIFICATION
+  LICENSE
+  COMPLIANCE_REPORT
+  AUDIT_REPORT
+  FINANCIAL_STATEMENT
+  INSURANCE_CERTIFICATE
+  SAFETY_CERTIFICATION
+  QUALITY_REPORT
+  REFERENCE_LETTER
+  CONTRACT
+  OTHER
+}
+
+model AuditLog {
+  id                  String     @id @default(cuid())
+  action              String     // e.g., "VENDOR_CREATED", "ASSESSMENT_SUBMITTED"
+  entityType          String     // e.g., "VENDOR", "ASSESSMENT", "CERTIFICATION"
+  entityId            String     // ID of the affected entity
+  userId              String?
+  user                User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  vendorId            String?
+  vendor              Vendor?    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  
+  certificationId     String?
+  certification       Certification? @relation(fields: [certificationId], references: [id], onDelete: SetNull)
+  
+  assessmentId        String?
+  assessment          Assessment? @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  
+  changes             String?    // JSON string of what changed
+  remarks             String?
+  
+  createdAt           DateTime    @default(now())
+
+  @@index([vendorId])
+  @@index([assessmentId])
+  @@index([userId])
+  @@map("audit_logs")
+}

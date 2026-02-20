@@ -1,0 +1,18 @@
+# Web Dockerfile for development
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+COPY apps/web/package*.json ./apps/web/
+
+# Install dependencies
+RUN npm ci
+
+# Copy source
+COPY apps/web ./apps/web
+
+EXPOSE 3000
+
+CMD ["npm", "run", "dev:web"]

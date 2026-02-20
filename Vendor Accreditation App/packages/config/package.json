@@ -1,0 +1,9 @@
+{
+  "name": "@vendor-accreditation/config",
+  "version": "1.0.0",
+  "description": "Shared configuration for vendor accreditation system",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "files": ["src"]
+}
